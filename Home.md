@@ -1,7 +1,9 @@
 # 프로젝트 이름
 
-### 프로젝트 기간: YYYY.MM.DD ~ (예: 2025.00.00 ~ ) <br>
+### 프로젝트 기간: 2026.08.24 ~ 2026. <br>
 ### [서비스 바로가기](your-link)
+
+
 
 <br>
 
@@ -35,8 +37,7 @@
 
 | 이름 | 역할 | 주요 업무 |
 |------------------|------|------------|
-| 이름 (예: void.yeon) | 백엔드 | - |
-| 이름 | 프론트엔드 | - |
+| vicki.ryu | 인공지능 | - |
 
 <br>
 
@@ -46,6 +47,7 @@
 |------|------|
 | Frontend | Ex) React, TypeScript |
 | Backend | Ex) Spring Boot |
+| AI | FastAPI, Langchain, Langgraph |
 | DevOps | Ex) GitHub Actions, Docker, Nginx, AWS |
 
 <br>
@@ -54,10 +56,15 @@
 
 | 기간 | 주요 작업 |
 |------|-----------|
-| MM/DD ~ MM/DD | 기획 |
-| MM/DD ~ MM/DD | 디자인 |
-| MM/DD ~ MM/DD | 개발 |
-| MM/DD ~ MM/DD | 테스팅 및 배포 |
+| 08/24 ~ 08/28 | 서비스 기획 및 기술 검토 |
+| 08/31 ~ 09/11 | 설계 |
+| 09/14 ~ 09/25 | MVP 개발 |
+| 09/28 ~ 10/02 | 1차 배포 및 출시 |
+| 10/05 ~ 10/16 | v2 개발 |
+| 10/19 ~ 10/23 | 2차 업데이트 배포 |
+| 10/26 ~ 11/06 | v3 업데이트 개발 |
+| 11/09 ~ 11/13 | 문서 총 정리 |
+| 11/16 ~ 11/17 | 최종 점검 |
 
 <br>
 
@@ -67,7 +74,7 @@
 <br>
 
 ## API 명세서
-- [Google Sheet](#)
+- [Google Sheet](https://docs.google.com/spreadsheets/d/10mKy6Q6Cn4fMzw23rG-GJiqkw4P3lnJofJFvD2adid4/edit)
 
 <br>
 
