@@ -37,12 +37,12 @@
 
 | 이름 | 역할 | 주요 업무 |
 |------------------|------|------------|
-| vicki.ryu | 인공지능 | - |
-| rain.kim | 인공지능 | - |
-| wade.kim | 클라우드 | - |
-| john.kim | 클라우드 | - |
-| kern.hwang | 풀스택 | - |
-| ollie.jeon | 풀스택 | - |
+| vicki.ryu(유하람) | AI | - |
+| rain.kim(김다연) | AI | - |
+| wade.kim(김광현) | 클라우드 | - |
+| john.kim(김민재) | 클라우드 | - |
+| kern.hwang(황유영) | 풀스택 | - |
+| ollie.jeon(전서영) | 풀스택 | - |
 
 <br>
 
