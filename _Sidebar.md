@@ -3,6 +3,7 @@
 - [[홈|Home]]
 - [[프론트엔드 위키|Frontend-Wiki]]
 - [[백엔드 위키|Backend-Wiki]]
+- [인공지능 위키](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/AI%E2%80%90Wiki)
 
 <details>
 <summary>애자일</summary>
