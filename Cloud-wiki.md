@@ -1,4 +1,4 @@
-# 💡 인프라 기술 선정 및 의사결정서
+# 인프라 기술 선정 및 의사결정서
 
 ---
 
@@ -39,11 +39,11 @@
 | **총 예상 비용** | | | **약 $320 / 월** | |
 
 
-# ⚙️ 1차 서버 구성 요소 상세
+# 1차 서버 구성 요소 상세
 
 ---
 
-## 🌐 1. Frontend & 7. Nginx (Web Server)
+## 1. Frontend & 7. Nginx (Web Server)
 * **Frontend:** React / Next.js (빌드 결과물 S3+CloudFront 호스팅 또는 Docker 컨테이너)
 * **Nginx (Reverse Proxy):**
   * 역할: SSL/TLS(HTTPS) 인증서 처리, 정적 파일 서빙, Backend/AI 서버로의 라우팅
@@ -51,7 +51,7 @@
 
 ---
 
-## 🖥️ 2. Backend & 3. AI Server & 4. Judgement Server
+## 2. Backend & 3. AI Server & 4. Judgement Server
 * **2. Backend Server:**
   * 프레임워크: `Spring Boot` / `NestJS` / `FastAPI`
   * 역할: 비즈니스 로직, 회원 관리, DB 트랜잭션, 판정/AI 작업 큐 발행
@@ -64,7 +64,7 @@
 
 ---
 
-## 🗄️ 5. Database & 8. Redis
+## 5. Database & 8. Redis
 * **5. Database (RDBMS):**
   * 엔진: `PostgreSQL` / `MySQL` (AWS RDS)
   * 백업 정책: 일일 자동 스냅샷 (7일 보관)
@@ -73,13 +73,13 @@
 
 ---
 
-## ⏳ 9. Batch / Worker
+## 9. Batch / Worker
 * **역할:** 비동기 무거운 작업 처리 (AI 추론 대기열, 대용량 파일 변환, 정기 데이터 정산)
 * **라이브러리/도구:** `Celery` / `BullMQ` / `K8s CronJob`
 
 ---
 
-## 📦 10. Registry, S3, Queue, Proxy (기타 인프라)
+## 10. Registry, S3, Queue, Proxy (기타 인프라)
 * **Container Registry:** AWS ECR (도커 이미지 저장소)
 * **Object Storage (S3):** 사용자 업로드 파일, AI 모델 가중치 파일, 로그 파일 보관
 * **Message Queue:** AWS SQS / RabbitMQ / Redis Streams (작업 버퍼링)
