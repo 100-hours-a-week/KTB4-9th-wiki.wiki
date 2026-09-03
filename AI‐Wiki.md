@@ -3,7 +3,7 @@
 | 단계 | 링크 | 승인 여부(과제 진행률) |
 |------|------|-----------|
 | 1단계 | [1단계- API 명세서 작성](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/%EB%AA%A8%EB%8D%B8-API-%EC%84%A4%EA%B3%84) | X |
-| 2단계 | [2단계- 모델 선정 및 모델 추론 성능 최적화]() | X |
+| 2단계 | [2단계- 모델 추론 성능 최적화](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/%EB%AA%A8%EB%8D%B8-%EC%B6%94%EB%A1%A0-%EC%84%B1%EB%8A%A5-%EC%B5%9C%EC%A0%81%ED%99%94) | X |
 | 3단계 | [3단계- 서비스 아키텍처 모듈화]() | X |
 | 4단계 | [4단계- Langchain 기반 멀티스텝 AI 구현 검토]() | X |
 | 5단계 | [5단계- RAG 적용 설계]() | X |
