@@ -75,15 +75,17 @@ flowchart LR
    - **3-1.** PR에 올라온 소스코드를 GitHub Actions Runner에 checkout
    - **3-2.** CI JVM 버전을 실제 배포 Docker 이미지의 JVM 버전과 일치
    - **3-3.** Gradle Cache를 GitHub Actions Cache와 연결 (의존성 재다운로드 시간/비용 절감)
-   - **3-4.** `./gradlew build --no-daemon` 실행
+   - **3-4.** **정적 분석 및 린트 검증**:
+     - Checkstyle(또는 Spotless)을 실행하여 코드 컨벤션 및 자바 스타일 린트 검사 수행
+   - **3-5.** `./gradlew build --no-daemon` 실행
      - 자바 소스 코드 컴파일
      - 테스트 소스 코드 컴파일
      - 테스트 코드 실행 및 통과 여부 검증
      - JAR / `bootJar` 등 빌드 산출물 생성 가능 여부 검증 (*검증을 위해 `check`가 아닌 `build` 수행*)
-   - **3-4-1.** `Dockerfile` 또는 `.dockerignore`가 변경된 경우 추가로 **Docker Build 검증** 수행 (검증용이므로 레지스트리 Push 없음)
-   - **3-5.** 실패 시 PR Merge 차단
-   - **3-6.** 동일 PR에 새로운 commit push가 발생하면 기존 실행 중인 CI는 취소하고 최신 commit 기준으로 다시 수행 (`cancel-in-progress`)
-   - **3-7.** CI Job 타임아웃은 **10분**으로 설정
+   - **3-5-1.** `Dockerfile` 또는 `.dockerignore`가 변경된 경우 추가로 **Docker Build 검증** 수행 (검증용이므로 레지스트리 Push 없음)
+   - **3-6.** 실패 시 PR Merge 차단
+   - **3-7.** 동일 PR에 새로운 commit push가 발생하면 기존 실행 중인 CI는 취소하고 최신 commit 기준으로 다시 수행 (`cancel-in-progress`)
+   - **3-8.** CI Job 타임아웃은 **10분**으로 설정
 4. **머지 규칙**: **CI 성공 시에만 Merge 가능** (Branch Protection Rule 적용)
 
 ---
@@ -91,20 +93,22 @@ flowchart LR
 ### 3-2. dev -> main
 - `main` 브랜치는 실제 배포용 브랜치이므로, 최소한의 운영 안정성 확보를 위해 **인프라팀 + 개발팀의 리뷰 승인 후 Merge** 진행.
 
+
 1. **PR 생성**: `dev → main`으로 PR이 올라감 (팀원들 요청에 의해 하루 수회 진행)
 2. **트리거**: PR 생성 또는 새로운 commit push를 트리거로 **CI 실행**
 3. **CI 운영 반영 전 최종 검증 수행**:
    - **3-1.** PR에 올라온 `dev` 기준 소스코드를 GitHub Actions Runner에 checkout
    - **3-2.** CI JVM 버전을 실제 배포 Docker 이미지의 JVM 버전과 일치
    - **3-3.** Gradle Cache를 GitHub Actions Cache와 연결
-   - **3-4.** `./gradlew build --no-daemon` 실행 (컴파일, 테스트, bootJar 검증)
-   - **3-5.** **Docker Image 빌드 및 Docker Hub Push**:
-     - 3-4 빌드가 성공하면 GitHub Secrets에 등록된 Docker Hub 계정 정보로 로그인
+   - **3-4.** **정적 분석 및 린트 검증**: Checkstyle을 통한 코드 품질 및 컨벤션 검사
+   - **3-5.** `./gradlew build --no-daemon` 실행 (컴파일, 테스트, bootJar 검증)
+   - **3-6.** **Docker Image 빌드 및 Docker Hub Push**:
+     - 린트 및 빌드가 성공하면 GitHub Secrets에 등록된 Docker Hub 계정 정보로 로그인
      - 이미지 태그 전략: 롤백 용이성과 추적성을 위해 `latest` 대신 **Git Commit SHA**를 태그로 부여
      - Docker Buildx와 Actions 캐시를 활용해 이미지를 빌드하고 Docker Hub 원격 레지스트리로 Push
-   - **3-6.** CI 실패 시 `main` Merge 차단
-   - **3-7.** 동일 PR에 새로운 commit push가 발생하면 기존 실행 중인 CI는 취소하고 최신 commit 기준으로 다시 수행 (`cancel-in-progress`)
-   - **3-8.** CI Job Timeout은 **10분**으로 설정
+   - **3-7.** CI 실패 시 `main` Merge 차단
+   - **3-8.** 동일 PR에 새로운 commit push가 발생하면 기존 실행 중인 CI는 취소하고 최신 commit 기준으로 다시 수행 (`cancel-in-progress`)
+   - **3-9.** CI Job Timeout은 **10분**으로 설정
 4. **머지 규칙**: Branch Protection Rule을 설정하여 **CI 성공 + 리뷰 승인** 없이는 Merge 불가
 5. **배포 트리거**: `main` 브랜치로 **Merge가 완료되면 CD(배포) 파이프라인 트리거**
 
