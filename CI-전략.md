@@ -503,3 +503,15 @@ Spring Boot 및 FastAPI 레포지토리는 Docker Hub 원격 이미지 푸시를
 | :--- | :--- | :--- |
 | **`DOCKERHUB_USERNAME`** | Docker Hub 계정 사용자명 | Backend(Spring), AI(FastAPI) |
 | **`DOCKERHUB_TOKEN`** | Docker Hub 발급 Access Token | Backend(Spring), AI(FastAPI) |
+
+### 7. 한계지점, 보완지점
+PR이 merge 되지 않더라도 레지스트리에 사용되지 않는 image가 생성될 수 있다.
+
+hotfix에서는 빠르게 코드를 반영하기 위해 규칙을 좀 풀어놨는데 운영 장애를 직접 수정하는 것이기 때문에 오히려 더 큰 문제를 일으킬 수 있음 → hotfix에 대한 검증이 약함
+
+- 최소한의 AI Code review라도 달아놓는게 좋아보임
+- main에 hotfix를 하고 난 이후 일시적으로 dev와의 시차가 생김 이걸 다시 동기화하는 절차를 자동화를 하거나 hotfix 절차에 포함시키는 규칙이 필요함
+
+현재 코드 내에 github actions ci/cd yaml 파일이 존재하게끔 되어 있는데
+
+- 개발 인원이 많아질 수록 워크플로우 파일을 의도치 않게 수정하게 될 수 있음
