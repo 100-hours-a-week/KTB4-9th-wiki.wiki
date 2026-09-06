@@ -256,3 +256,250 @@ flowchart LR
 4. **CD 트리거**: `main` Merge 즉시 CD 파이프라인이 동작하여 운영 서버(Blue/Green)에 무중단 배포
 5. **dev 브랜치 역병합 (Back-Merge)**: `hotfix → dev` PR 생성 후 Merge
 6. **브랜치 정리**: 배포 및 역병합 완료 후 `hotfix` 브랜치 삭제
+
+---
+
+## 6. GitHub Actions 워크플로우 구현체
+
+### 6-1. Backend (Spring Boot) 워크플로우
+- **파일 경로**: `.github/workflows/backend-ci.yml`
+- `dev` PR은 Checkstyle 린트 검증 및 Gradle 빌드/테스트를 수행하고, `main` PR은 추가로 배포용 Docker Image 빌드 및 Docker Hub Push를 실행합니다.
+
+```yaml
+name: Backend (Spring Boot) CI Pipeline
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+    types: [ opened, synchronize, reopened ]
+
+concurrency:
+  group: spring-ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    name: Spring Boot CI & Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17' # 프로젝트 런타임 버전 지정
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Checkstyle (Java Lint)
+        run: ./gradlew checkstyleMain --no-daemon
+
+      - name: Build with Gradle
+        run: ./gradlew build --no-daemon
+
+      - name: Check for Dockerfile changes (dev PR)
+        if: github.base_ref == 'dev'
+        id: docker-diff
+        run: |
+          CHANGES=$(git diff --name-only HEAD^ HEAD | grep -E 'Dockerfile|\.dockerignore' || true)
+          if [ -n "$CHANGES" ]; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Docker Build Verification (No Push)
+        if: github.base_ref == 'dev' && steps.docker-diff.outputs.changed == 'true'
+        run: |
+          echo ">> dev PR: Dockerfile 변경 감지로 단순 빌드 검증을 수행합니다."
+          docker build -t spring-test:${{ github.sha }} .
+
+      - name: Set up Docker Buildx
+        if: github.base_ref == 'main'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        if: github.base_ref == 'main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Docker Image
+        if: github.base_ref == 'main'
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-spring-app:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+```
+
+---
+
+### 6-2. Frontend (React) 워크플로우
+- **파일 경로**: `.github/workflows/frontend-ci.yml`
+- S3 + CloudFront 정적 호스팅 환경이므로 Docker 빌드/푸시 없이 린트, TypeScript 타입 체크, 단위 테스트, 프로덕션 번들 빌드 검증만 수행합니다.
+
+```yaml
+name: Frontend (React) CI Pipeline
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+    types: [ opened, synchronize, reopened ]
+
+concurrency:
+  group: frontend-ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-frontend:
+    name: React Lint, Test & Build Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20 # 프로젝트 런타임 버전 지정
+          cache: 'npm'
+
+      - name: Install dependencies (Strict)
+        run: npm ci
+
+      - name: Run ESLint & Type Check
+        run: |
+          npm run lint
+          npx tsc --noEmit
+
+      - name: Run Tests
+        run: npm test -- --watchAll=false
+
+      - name: Build Verification
+        env:
+          VITE_API_BASE_URL: https://api.example.com
+        run: npm run build
+```
+
+---
+
+### 6-3. AI Server (FastAPI) 워크플로우
+- **파일 경로**: `.github/workflows/fastapi-ci.yml`
+- `dev` PR은 Ruff 린트, mypy 타입 체크, pytest 및 문법 검사를 수행하고, `main` PR은 추가로 배포용 Docker Image 빌드 및 Docker Hub Push를 실행합니다.
+
+```yaml
+name: AI Server (FastAPI) CI Pipeline
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+    types: [ opened, synchronize, reopened ]
+
+concurrency:
+  group: fastapi-ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    name: FastAPI CI & Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11" # 프로젝트 런타임 버전 지정
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff mypy pytest pytest-asyncio
+
+      - name: Run Ruff (Linter) & mypy (Type Check)
+        run: |
+          ruff check .
+          mypy .
+
+      - name: Run Tests
+        run: pytest -v
+
+      - name: Syntax & App Startup Verification
+        run: |
+          python -m compileall .
+          python -c "import main; print('FastAPI instance loaded successfully')"
+
+      - name: Check for Dockerfile changes (dev PR)
+        if: github.base_ref == 'dev'
+        id: docker-diff
+        run: |
+          CHANGES=$(git diff --name-only HEAD^ HEAD | grep -E 'Dockerfile|\.dockerignore' || true)
+          if [ -n "$CHANGES" ]; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Docker Build Verification (No Push)
+        if: github.base_ref == 'dev' && steps.docker-diff.outputs.changed == 'true'
+        run: |
+          echo ">> dev PR: Dockerfile 변경 감지로 단순 빌드 검증을 수행합니다."
+          docker build -t fastapi-test:${{ github.sha }} .
+
+      - name: Set up Docker Buildx
+        if: github.base_ref == 'main'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        if: github.base_ref == 'main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Docker Image
+        if: github.base_ref == 'main'
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/my-fastapi-app:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+```
+
+---
+
+### 6-4. GitHub 저장소 필수 환경설정 (Secrets)
+
+Spring Boot 및 FastAPI 레포지토리는 Docker Hub 원격 이미지 푸시를 위해 각 레포지토리의 `Settings > Secrets and variables > Actions` 메뉴에 아래 2개 시크릿을 등록해야 합니다.
+
+| 시크릿 이름 | 설명 | 등록 대상 레포지토리 |
+| :--- | :--- | :--- |
+| **`DOCKERHUB_USERNAME`** | Docker Hub 계정 사용자명 | Backend(Spring), AI(FastAPI) |
+| **`DOCKERHUB_TOKEN`** | Docker Hub 발급 Access Token | Backend(Spring), AI(FastAPI) |
