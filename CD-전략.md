@@ -127,3 +127,214 @@ flowchart TD
 ### 2-6. 한계점
 - **장기 체류 사용자의 구버전 고착**: 사용자가 브라우저 탭을 끄지 않고 며칠 동안 문제를 풀 경우 구버전 JS가 메모리에 유지됨 (추후 새 버전 감지 시 새로고침 유도 팝업 구현 필요).
 - **CDN 전파 지연**: CloudFront 캐시 무효화 후 전 세계 엣지 서버로 전파되는 수십 초 동안 일시적인 캐시 불일치 구간이 존재함.
+
+---
+
+## 3. GitHub Actions CD 워크플로우 구현체
+
+### 3-1. Backend & AI Server (Blue/Green) CD 워크플로우
+- **파일 경로**: `.github/workflows/backend-cd.yml` (또는 `fastapi-cd.yml`)
+- `main` 브랜치에 푸시(또는 PR 머지)되면 SSH를 통해 대상 EC2 인스턴스에 접속하여 Blue/Green 무중단 배포 스크립트를 원격 실행합니다.
+
+```yaml
+name: Backend CD Pipeline (Blue/Green)
+
+on:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: backend-cd-production
+  cancel-in-progress: false # 배포 작업의 완주를 위해 진행 중인 배포 취소 안 함
+
+jobs:
+  deploy:
+    name: Deploy to EC2 via SSH
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Execute Blue/Green Deployment Script
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            export IMAGE_TAG="${{ github.sha }}"
+            cd /home/${{ secrets.EC2_USERNAME }}/app
+            ./deploy.sh
+```
+
+#### [참고] EC2 내부 Blue/Green 무중단 배포 쉘 스크립트 (`deploy.sh`)
+```bash
+#!/bin/bash
+set -e
+
+# 1. 현재 실행 중인 포트 확인 (8081이면 Blue, 8082면 Green)
+CURRENT_PORT=$(grep -oE "808[12]" /etc/nginx/conf.d/service-url.inc || echo "8081")
+
+if [ "$CURRENT_PORT" = "8081" ]; then
+  TARGET_PORT=8082
+  TARGET_COLOR="green"
+  OLD_COLOR="blue"
+else
+  TARGET_PORT=8081
+  TARGET_COLOR="blue"
+  OLD_COLOR="green"
+fi
+
+echo ">> 현재 활성: $OLD_COLOR ($CURRENT_PORT) -> 신규 배포: $TARGET_COLOR ($TARGET_PORT)"
+
+# 2. 최신 이미지 Pull 및 신규 컨테이너 실행
+docker pull my-registry/my-app:$IMAGE_TAG
+docker stop my-app-$TARGET_COLOR 2>/dev/null || true
+docker rm my-app-$TARGET_COLOR 2>/dev/null || true
+
+docker run -d \
+  --name my-app-$TARGET_COLOR \
+  -p $TARGET_PORT:8080 \
+  --env-file .env \
+  my-registry/my-app:$IMAGE_TAG
+
+# 3. 헬스체크 검증 (FastAPI: 2초*5회 / Spring: 5초*12회)
+echo ">> 신규 컨테이너 헬스체크 시작 (포트: $TARGET_PORT)..."
+HEALTH_SUCCESS=false
+
+for i in {1..10}; do
+  STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:$TARGET_PORT/health || true)
+  if [ "$STATUS_CODE" = "200" ]; then
+    HEALTH_SUCCESS=true
+    echo ">> 헬스체크 성공!"
+    break
+  fi
+  echo ">> 헬스체크 대기 중... ($i/10)"
+  sleep 2
+done
+
+# 헬스체크 실패 시 롤백 (신규 컨테이너 삭제 후 배포 중단)
+if [ "$HEALTH_SUCCESS" != "true" ]; then
+  echo ">> [배포 실패] 헬스체크 실패로 배포를 중단하고 신규 컨테이너를 삭제합니다."
+  docker stop my-app-$TARGET_COLOR || true
+  docker rm my-app-$TARGET_COLOR || true
+  exit 1
+fi
+
+# 4. Nginx 트래픽 전환 (reload)
+echo "set $service_url http://127.0.0.1:$TARGET_PORT;" | sudo tee /etc/nginx/conf.d/service-url.inc
+sudo nginx -s reload
+echo ">> Nginx 트래픽 전환 완료: $TARGET_PORT"
+
+# 5. 이전 컨테이너 종료 (Connection Draining 대기)
+sleep 5
+echo ">> 이전 컨테이너($OLD_COLOR) 안전 종료"
+docker stop my-app-$OLD_COLOR || true
+docker rm my-app-$OLD_COLOR || true
+
+# 6. 도커 이미지 정리 (최신 2개만 유지)
+docker images --format "{{.Repository}}:{{.Tag}} {{.CreatedAt}}" \
+  | grep "my-app" \
+  | sort -k2 -r \
+  | awk '{print $1}' \
+  | tail -n +3 \
+  | xargs -r docker rmi || true
+
+echo ">> 배포가 성공적으로 완료되었습니다."
+```
+
+---
+
+### 3-2. Frontend (React) CD 워크플로우
+- **파일 경로**: `.github/workflows/frontend-cd.yml`
+- `main` 브랜치에 푸시(또는 PR 머지)되면 빌드 수행 후 번들 선행 업로드, `index.html` 업로드, CloudFront 캐시 무효화를 순차 실행합니다.
+
+```yaml
+name: Frontend CD Pipeline (S3 + CloudFront)
+
+on:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: frontend-cd-production
+  cancel-in-progress: false # 배포 일관성을 위해 진행 중인 배포 유지
+
+jobs:
+  deploy:
+    name: Build, Deploy to S3 & Invalidate CDN
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies (Strict)
+        run: npm ci
+
+      # 1. 프로덕션 빌드 (Variables에서 환경변수 주입)
+      - name: Production Build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: npm run build
+
+      # 2. AWS 인증 설정
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # 3. 1단계: 정적 애셋 선행 업로드 (1달 캐시, --delete 사용 금지)
+      - name: Upload Static Assets to S3
+        run: |
+          aws s3 sync dist/ s3://${{ vars.S3_BUCKET_NAME }}/ \
+            --exclude "index.html" \
+            --cache-control "public, max-age=2592000, immutable"
+
+      # 4. 2단계: index.html 업로드 (캐시 없음)
+      - name: Upload index.html to S3
+        run: |
+          aws s3 cp dist/index.html s3://${{ vars.S3_BUCKET_NAME }}/index.html \
+            --cache-control "no-cache, no-store, must-revalidate"
+
+      # 5. 3단계: CloudFront 캐시 무효화 (/index.html만 갱신)
+      - name: Invalidate CloudFront Cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }} \
+            --paths "/index.html"
+```
+
+---
+
+### 3-3. GitHub 저장소 필수 환경설정 (Secrets & Variables)
+
+각 레포지토리의 `Settings > Secrets and variables > Actions`에 설정해야 할 항목입니다.
+
+#### Backend (Spring Boot / FastAPI) 저장소
+| 구분 | 이름 | 설명 |
+| :--- | :--- | :--- |
+| **Secrets** | `EC2_HOST` | 배포 대상 EC2 인스턴스 퍼블릭 IP 또는 도메인 |
+| **Secrets** | `EC2_USERNAME` | EC2 접속 리눅스 계정명 (예: `ubuntu`) |
+| **Secrets** | `EC2_SSH_KEY` | EC2 접속용 PEM 개인키 내용 |
+
+#### Frontend (React) 저장소
+| 구분 | 이름 | 설명 |
+| :--- | :--- | :--- |
+| **Secrets** | `AWS_ACCESS_KEY_ID` | S3/CloudFront 권한을 가진 IAM 액세스 키 |
+| **Secrets** | `AWS_SECRET_ACCESS_KEY` | IAM 시크릿 액세스 키 |
+| **Variables** | `AWS_REGION` | S3 버킷 리전 (예: `ap-northeast-2`) |
+| **Variables** | `S3_BUCKET_NAME` | 배포 대상 S3 버킷 이름 |
+| **Variables** | `CLOUDFRONT_DISTRIBUTION_ID` | 캐시 무효화 대상 CloudFront 배포 ID |
+| **Variables** | `VITE_API_BASE_URL` | 운영 백엔드 API 도메인 주소 |
