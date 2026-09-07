@@ -56,6 +56,7 @@
 
 <br>
 
+<!--
 ## 기술 스택
 
 | 분류 | 기술 |
@@ -65,6 +66,7 @@
 | AI | FastAPI, Langchain, Langgraph |
 | DevOps | Ex) GitHub Actions, Docker, Nginx, AWS |
 
+-->
 <br>
 
 ## 개발 일정
