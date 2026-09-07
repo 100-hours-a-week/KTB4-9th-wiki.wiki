@@ -6,7 +6,6 @@
 - [Notion](https://important-fisher-28d.notion.site/1-API-3cd06f0542338092881fdd8d883e3b3f?source=copy_link)
 - Swagger: `{BaseURL}/docs`
 
-> 이 위키 페이지가 확정된 계약 문서입니다. Google sheet와 Notion은 작업용 초안이고, Swagger는 현재 구현 상태를 자동으로 반영합니다. 세 문서가 다를 경우 이 페이지를 기준으로 합니다.
 
 ---
 
