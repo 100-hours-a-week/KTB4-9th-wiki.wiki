@@ -31,7 +31,7 @@
 
 ## 프로젝트 소개
 - **이름**: COSMOS
-- **목표**: 
+- **목표**: 어디서든 알고리즘 공부를 할 수 있는 문제가 떨어지지 않는 알고리즘 계의 듀오링고 
 
 <br>
 
@@ -94,7 +94,7 @@
 <br>
 
 ## 하위 위키 보기
-- [Frontend Wiki 바로가기](#)
-- [Backend Wiki 바로가기](#)
-- [AI Wiki 바로가기](#)
-- [클라우드 Wiki 바로가기](#)
+- [Frontend Wiki 바로가기](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/Frontend-Wiki)
+- [Backend Wiki 바로가기](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/Backend-Wiki)
+- [AI Wiki 바로가기](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/AI%E2%80%90Wiki)
+- [클라우드 Wiki 바로가기](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/Cloud-wiki)
