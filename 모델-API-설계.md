@@ -248,7 +248,7 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | output_format | string | O | 최대 500자 | 출력 형식 설명 |
 | requested_difficulty | int | O | 1~5 | 요청받은 난이도 |
 | difficulty | int | O | 1~5 | 실제 생성된 난이도 |
-| categories | array\<object\> | O | 1~3개 | 카테고리 |
+| category | object | O | 1개 | 카테고리 |
 | keywords | array\<string\> | O | 1~10개 | 자연어 답안 핵심 키워드 |
 | examples | array\<object\> | O | 1~3개 | 공개 입출력 예시 |
 | input_constraints | array\<object\> | O | 1~10개 | 제한 사항 |
@@ -258,7 +258,7 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | hint_solution_codes | array\<object\> | O | 4개 고정 | 언어별 예시 답안 |
 
 
-**categories[]**
+**category**
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
@@ -372,16 +372,11 @@ DB에 조건에 맞는 미출제 문제가 없을 때 SpringBoot가 호출합니
     "output_format": "합이 M이 되는 쌍의 개수를 정수로 출력한다.",
     "requested_difficulty": 2,
     "difficulty": 2,
-    "categories": [
+    "category":
       {
         "tag": "HASH_TABLE",
         "reason": "각 원소에 대해 M - x의 존재 여부를 O(1)에 조회하는 것이 핵심 풀이이므로 해시 기반 자료구조 활용 문제로 분류함."
       },
-      {
-        "tag": "TWO_POINTER",
-        "reason": "정렬 후 양끝 포인터로도 동일한 시간복잡도에 해결 가능한 대안 풀이가 존재함."
-      }
-    ],
     "keywords": [
       "해시맵",
       "여집합 탐색",
@@ -559,14 +554,14 @@ DB에 조건에 맞는 미출제 문제가 없을 때 SpringBoot가 호출합니
 
 | 필드 | 타입 | 필수 | 제약 | 설명 |
 | --- | --- | --- | --- | --- |
-| title | string | O | 최대 30자 | 문제 제목 |
-| description | string | O | 최대 2000자 | 문제 지문 |
-| answer_category | array\<string\> | O | 1~3개 | 문제의 정답 카테고리 |
-| user_category | string | O | 1개 | 유저가 선택한 카테고리 |
+| title | str | O | 최대 30자 | 문제 제목 |
+| description | str | O | 최대 2000자 | 문제 지문 |
+| answer_category | str | O | 1~3개 | 문제의 정답 카테고리 |
+| user_category | str | O | 1개 | 유저가 선택한 카테고리 |
 | keywords | array\<string\> | O | 1~10개 | 자연어 답안 핵심 키워드 |
 | input_constraints | array\<object\> | O | 1~10개 | 제한 사항 |
 | execution_limits | array\<object\> | O | 4개 고정 | 언어별 실행 제약 |
-| user_answer | string | O | 2~1000자 | 유저의 자연어 풀이. 공백(탭·줄바꿈·스페이스)만 제출한 경우 제외 |
+| natural_solution | str | O | 2~1000자 | 유저의 자연어 풀이. 공백(탭·줄바꿈·스페이스)만 제출한 경우 제외 |
 
 ```json
 {
