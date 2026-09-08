@@ -146,8 +146,6 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
   -H "Content-Type: application/json"
 ```
 
-> 이 문서의 요청·응답 예시는 현재 설계된 계약입니다. 실제 응답값은 구현 후 테스트해 캡처하며, 확정되는 대로 이 문서를 실제 테스트 결과로 갱신합니다.
-
 ### 상태 코드
 
 | 코드 | 의미 | 발생 상황 |
@@ -168,7 +166,6 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | success | boolean | O | 성공 여부 |
 | message | string | O | 사람이 읽는 결과 메시지 |
 | error_code | string(enum) | △ | 실패 시에만 존재 |
-| reason | string | △ | 실패 시에만 존재. 상세 원인 |
 
 ### error_code
 
@@ -222,7 +219,7 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | --- | --- |
 | language | `PYTHON`, `JAVASCRIPT`, `JAVA`, `CPP` |
 | language_version | PYTHON=`3.12`, JAVASCRIPT=`20`, JAVA=`21`, CPP=`17` |
-| difficulty | `1`, `2`, `3`, `4`, `5` |
+| difficulty | `LV1`, `LV2`, `LV3`, `LV4`, `LV5` |
 | scope | `INPUT`, `OUTPUT` |
 | data_type | `INT`, `LONG`, `DOUBLE`, `STRING`, `CHAR`, `BOOLEAN` |
 
@@ -245,8 +242,8 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | execution_limits | array\<object\> | O | 4개 고정 | 언어별 실행 제약 |
 | hidden_test_cases | array\<object\> | O | 최대 100개 | 채점용 비공개 테스트 케이스 |
 | hint_comments | array\<object\> | O | 4개 고정 | 언어별 주석 힌트 |
-| solution_codes | array\<object\> | O | 4개 고정 | 언어별 예시 답안 |
-| metadata | object | O | - | 생성 메타데이터 |
+| hint_solution_codes | array\<object\> | O | 4개 고정 | 언어별 예시 답안 |
+
 
 **categories[]**
 
@@ -282,7 +279,7 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | language | string(enum) | O | `PYTHON` / `JAVASCRIPT` / `JAVA` / `CPP` |
 | language_version | string(enum) | O | 언어별 고정값 |
 | time_limit_sec | number | O | 시간 제한(초) |
-| memory_limit_mb | integer | O | 메모리 제한(MB) |
+| memory_limit_kb | integer | O | 메모리 제한(KB) |
 
 **hidden_test_cases[]**
 
@@ -296,25 +293,14 @@ curl -X POST {BaseURL}/api/llm/problem/battle \
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | language | string(enum) | O | 4개 언어 중 하나 |
-| comment | string | O | 주석 힌트 본문 |
+| content | string | O | 주석 힌트 본문 |
 
-**solution_codes[]**
+**hint_solution_codes[]**
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | language | string(enum) | O | 4개 언어 중 하나 |
-| code | string | O | 예시 답안 소스 |
-
-**metadata**
-
-| 필드 | 타입 | 필수 | 설명 |
-| --- | --- | --- | --- |
-| model_name | string | O | 생성 모델명 |
-| model_version | string | O | 체크포인트 버전 |
-| prompt_version | string | O | 프롬프트 템플릿 버전 |
-| generation_time_ms | integer | O | 생성 소요 시간(ms) |
-| validation_details | object | O | 검증 결과. `passed`(boolean) 최소 포함 |
-| retry_count | integer | O | 재생성 횟수. 0부터 시작 |
+| content | string | O | 예시 답안 소스 |
 
 ---
 
