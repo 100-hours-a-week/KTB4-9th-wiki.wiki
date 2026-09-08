@@ -86,7 +86,7 @@
 <br>
 
 ## 아키텍처 구조
-<img width="1536" height="1024" alt="image" src="https://github.com/user-attachments/assets/8048676e-25f6-4de8-b1e2-0b0b63f65fb1" />
+<img width="1536" alt="image" src="https://github.com/user-attachments/assets/8048676e-25f6-4de8-b1e2-0b0b63f65fb1" />
 
 <br>
 
