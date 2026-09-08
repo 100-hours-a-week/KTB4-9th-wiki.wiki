@@ -1,5 +1,3 @@
-# 모델 API 설계
-
 ## 링크
 
 - [Google sheet](https://docs.google.com/spreadsheets/d/10mKy6Q6Cn4fMzw23rG-GJiqkw4P3lnJofJFvD2adid4/edit?gid=1910450454#gid=1910450454)
