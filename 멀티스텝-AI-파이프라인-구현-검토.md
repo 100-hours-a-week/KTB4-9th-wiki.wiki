@@ -138,33 +138,25 @@ flowchart TD
 
 ## 4. 구현 코드 / 의사코드
 
-### 4-1. 상수와 ENUM
+### 4-1. ENUM
 
 ```python
-MAX_EXAMPLES = 3        # problem_examples.display_order 1~3
-MAX_TEST_CASES = 100    # test_cases.display_order 1~100
-MAX_KEYWORDS = 10       # keywords, 문제당 1~10개
-
-
 class Difficulty(str, Enum):
     LV1 = "LV1"
     LV2 = "LV2"
     LV3 = "LV3"
     LV4 = "LV4"
     LV5 = "LV5"
-
-
+    
 class Language(str, Enum):
     PYTHON = "python"
     JAVA = "java"
     JAVASCRIPT = "javascript"
     CPP = "cpp"
 
-
 class ConstraintScope(str, Enum):
     INPUT = "input"
     OUTPUT = "output"
-
 
 class ConstraintDataType(str, Enum):
     INT = "int"
@@ -173,7 +165,6 @@ class ConstraintDataType(str, Enum):
     STRING = "str"
     CHAR = "char"
     BOOLEAN = "bool"
-
 
 class DiscardReason(str, Enum):
     EMPTY_FIELD = "empty_field"
@@ -185,6 +176,7 @@ class DiscardReason(str, Enum):
     MAX_ATTEMPT_EXCEEDED = "max_attempt_exceeded"
     PROBLEM_CONTRADICTION = "problem_contradiction"
     CONSTRAINT_CONTRADICTION = "constraint_contradiction"
+   
 ```
 
 ### 4-2. Sub Model
@@ -194,16 +186,17 @@ class Example(BaseModel):
     """problem_examples. 문제당 최대 3개 (display_order 1~3)"""
     input: str
     output: str
-    explanation: Optional[str] = None
+    explanation: Optional[str] = None 
 
 
 class InputConstraint(BaseModel):
     """problems.constraints (JSON, 화면 표시용)"""
-    target: str
+    target: str                       
     scope: ConstraintScope
     data_type: ConstraintDataType
-    min_value: Optional[str] = None
+    min_value: Optional[str] = None     
     max_value: Optional[str] = None
+    data_count: Optional[int] = None
     special_conditions: list[str] = Field(default_factory=list)
 
 
@@ -228,25 +221,38 @@ class HintComment(BaseModel):
 class HintSolutionCode(BaseModel):
     language: Language
     content: Optional[str] = None
-
-
+    
 class LLMConfig(BaseModel):
-    model_name: Optional[str] = None
-    model_version: Optional[str] = None
-    prompt_version: Optional[str] = None
-    temperature: Optional[float] = None
-    top_k: Optional[int] = 3
+		model_name: Optional[str] = None
+		model_version: Optional[str] = None
+		prompt_version: Optional[str] = None
+		temperature: Optional[float] = None
+		top_k: Optional[int] = 3
 ```
 
 ### 4-3. GraphState
 
-각 노드는 이 상태 객체를 입력으로 받고, 변경할 필드만 dict로 반환합니다.
-
 ```python
+# LLMConfig용 reducer
+def merge_node_models(
+    left: Dict[str, LLMConfig],
+    right: Dict[str, LLMConfig],
+) -> Dict[str, LLMConfig]:
+    """리듀서가 없으면 노드마다 node_models 전체가 덮어써진다."""
+    return {**left, **right}
+
+# 폐기 이유 넣는 공통 헬퍼
+def discard(reason: DiscardReason, detail: str) -> dict:
+    return {
+        "is_discarded": True,
+        "discard_reason": reason,
+        "discard_detail": detail,
+    }
+
 class GraphState(BaseModel):
     # ---- input
     requested_difficulty: Difficulty
-    requested_categories: str
+    requested_category: str
 
     # ---- problem
     difficulty: Optional[Difficulty] = None
@@ -260,114 +266,199 @@ class GraphState(BaseModel):
     input_constraints: list[InputConstraint] = Field(default_factory=list)
     execution_limits: list[ExecutionLimit] = Field(default_factory=list)
 
-    # ---- testcase
+    # ---- testcase 
     hidden_test_cases: list[TestCase] = Field(default_factory=list)
 
     # ---- hint
-    hint_comment: list[HintComment] = Field(default_factory=list)
+    hint_comments: list[HintComment] = Field(default_factory=list)
     hint_solution_codes: list[HintSolutionCode] = Field(default_factory=list)
-
+    
     # ---- nl keywords
     solution_keywords: list[str] = Field(default_factory=list)
-
+    
     # ---- 정적 검증
     is_statically_validated: bool = False
 
     # ---- 중복 검사
-    is_duplicate: bool = False
-
+    is_duplicated: bool = False
+    algorithm_core: Optional[str] = None # 중복 비교용 알고리즘 핵심 요약
+    
     # ---- 검증용 예시 코드
     reference_code: Optional[str] = None
-
+    reference_language:Optional[str] = None
+        
     # ---- 의미 검증
     is_semantically_valid: bool = False
     semantic_validation_attempt: int = 0
     semantic_validation_max_attempt: int = 3
-
-    # ---- 폐기 사유
+    
+    # ---- 폐기 이유
     is_discarded: bool = False
     discard_reason: Optional[DiscardReason] = None
     discard_detail: Optional[str] = None
-
+    
     # ---- 분석용
-    node_models: Dict[str, LLMConfig]   # key는 노드 이름
+    node_models: Annotated[
+            Dict[str, LLMConfig], merge_node_models
+        ] = Field(default_factory=dict)  # key는 노드 이름
+        
 ```
-
-`node_models`는 노드별로 어떤 모델과 프롬프트 버전을 사용했는지 기록하는 필드입니다. 노드 단위로 모델 등급을 바꿔가며 탈락률을 비교하기 위해 둡니다.
 
 ### 4-4. 노드 구현
 
 **generate_problem : 문제 지문 생성**
 
 ```python
-GENERATE_PROBLEM_PROMPT = """
+GENERATE_PROBLEM_PROMPT = """당신은 코딩 테스트 문제 출제자다.
+
+[요청]
+난이도: {difficulty}
+카테고리: {category}
+
+[참고 문제]  (형식만 참고. 내용 복제 금지)
+{few_shot}
+
+[규칙]
+- 요청한 난이도와 카테고리에 맞는 새 문제를 만든다.
+- 예시는 1~3개. 모든 예시는 제약 조건을 반드시 만족해야 한다.
+- 제약은 입력(input)과 출력(output)을 각각 명시한다.
+- 실행 제한은 {languages} 각 언어에 대해 지정한다.
+- category_select_reason에는 이 카테고리로 판단한 근거를 한 문장으로 적는다.
+
+[출력]
+아래 JSON만 출력한다. 설명, 코드펜스 금지.
+{{"difficulty": "LV3", "category": "...", "category_select_reason": "...",
+  "problem_title": "...", "problem_description": "...",
+  "input_format": "...", "output_format": "...",
+  "problem_examples": [{{"input": "...", "output": "...", "explanation": "..."}}],
+  "input_constraints": [{{"target": "N", "scope": "input", "data_type": "int",
+    "min_value": "1", "max_value": "100000", "data_count": 1,
+    "special_conditions": ["서로 다른 수"]}}],
+  "execution_limits": [{{"language": "python", "time_limit_ms": 2000,
+    "memory_limit_kb": 262144}}]}}
 """
-
-
+```
+```python
 async def generate_problem(state: GraphState) -> dict:
-    requested_difficulty = state["requested_difficulty"]
-    requested_categories = state["requested_categories"]
+    cfg = LLMConfig(model_name=..., prompt_version="generate_problem/v1", top_k=3)
 
-    # few shot 문제 조회 - RAG
-    # build prompt
-    # llm 호출
+    # 1. few shot 문제 조회 (난이도·카테고리 조건)
+    few_shot = await fetch_few_shot(
+        difficulty=state.requested_difficulty,
+        category=state.requested_category,
+        k=cfg.top_k,
+   
+    # 2. build prompt
+    prompt = GENERATE_PROBLEM_PROMPT.format(
+        difficulty=state.requested_difficulty.value,
+        category=state.requested_category,
+        few_shot=render_few_shot(few_shot),
+        languages=", ".join(lang.value for lang in Language),
+    )
+
+    # 3. llm 호출
+    data = parse_json(await call_llm(prompt, cfg))
 
     return {
-        "difficulty": difficulty,
-        "category": category,
-        "category_select_reason": category_select_reason,
-        "problem_title": problem_title,
-        "problem_description": problem_description,
-        "input_format": input_format,
-        "output_format": output_format,
-        "problem_examples": examples,
-        "input_constraints": input_constraints,
-        "execution_limits": execution_limits,
+        "difficulty": Difficulty(data["difficulty"]),
+        "category": data["category"],
+        "category_select_reason": data["category_select_reason"],
+        "problem_title": data["problem_title"],
+        "problem_description": data["problem_description"],
+        "input_format": data["input_format"],
+        "output_format": data["output_format"],
+        "problem_examples": [Example(**e) for e in data["problem_examples"]],
+        "input_constraints": [InputConstraint(**c) for c in data["input_constraints"]],
+        "execution_limits": [ExecutionLimit(**l) for l in data["execution_limits"]],
+        "node_models": {"generate_problem": cfg},
     }
 ```
 
 **static_validate : 정적 검증**
 
-LLM을 호출하지 않고 코드로만 검사합니다. 아래는 각 검사 항목과 불통과 시 반환값이며, 조건문은 생략했습니다.
-
 ```python
 async def static_validate(state: GraphState) -> dict:
-    # 필드 누락 : 출력 포맷이 비어있다
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.EMPTY_FIELD,
-        "discard_detail": "출력 포맷이 비었음",
+    # 1. 필드 누락 : 출력 포맷이 비어있다.
+    required = {
+        "난이도": state.difficulty,
+        "카테고리": state.category,
+        "문제 제목": state.problem_title,
+        "문제 지문": state.problem_description,
+        "입력 포맷": state.input_format,
+        "출력 포맷": state.output_format,
+        "예시": state.problem_examples,
+        "제약": state.input_constraints,
+        "실행 제한": state.execution_limits,
     }
+    for name, value in required.items():
+        if not value:
+            return discard(DiscardReason.EMPTY_FIELD, f"{name}이(가) 비었음")
 
-    # 예시 범위 초과 : 입력 예시가 제약을 벗어난다
+    # 언어별 실행 제한이 모두 있는지도 함께 본다.
+    if {l.language for l in state.execution_limits} != set(Language):
+        return discard(DiscardReason.EMPTY_FIELD, "일부 언어의 실행 제한이 없음")
+
+    # 2. 라벨 불일치 : 유저가 요청한건 Lv5 인데 생성된 건 Lv3
+    if state.difficulty != state.requested_difficulty:
+        return discard(
+            DiscardReason.MISMATCH_LABEL,
+            f"요청 {state.requested_difficulty.value} / "
+            f"생성 {state.difficulty.value}",
+        )
+
+    input_constraints = [c for c in state.input_constraints
+                         if c.scope == ConstraintScope.INPUT]
+
+    # 3. 예시 범위 초과 : 입력 예시가 제약을 벗어난다
+    for idx, example in enumerate(state.problem_examples, start=1):
+        for constraint in input_constraints:
+            values = parse_values(example.input, constraint)  # 입력 포맷 기준 파싱
+
+            if constraint.data_count is not None and len(values) != constraint.data_count:
+                return discard(
+                    DiscardReason.EXAMPLE_OUT_OF_RANGE,
+                    f"예시 {idx}: {constraint.target} 개수가 제약과 다름",
+                )
+            if out_of_range(values, constraint.min_value, constraint.max_value):
+                return discard(
+                    DiscardReason.EXAMPLE_OUT_OF_RANGE,
+                    f"예시 {idx}: {constraint.target}이(가) 제약 범위를 벗어남",
+                )
+
+    # 4. 형식 불일치 : 예시 출력이 출력 포맷과 다르다
+    for idx, example in enumerate(state.problem_examples, start=1):
+        for constraint in state.input_constraints:
+            if constraint.scope != ConstraintScope.OUTPUT:
+                continue
+            if not matches_type(example.output, constraint.data_type):
+                return discard(
+                    DiscardReason.MISMATCH_TYPE,
+                    f"예시 {idx}: 출력 타입이 {constraint.data_type}이(가) 아님",
+                )
+        if not matches_shape(example.output, state.output_format):
+            return discard(
+                DiscardReason.MISMATCH_TYPE,
+                f"예시 {idx}: 예시 출력이 출력 포맷과 다름",
+            )
+
+    # 5. 제약 충돌 : 서로 다른 수 N개인데 N 최대값이 값 범위보다 크다
+    for constraint in input_constraints:
+        if "서로 다른" not in " ".join(constraint.special_conditions):
+            continue
+        if constraint.data_count is None or constraint.min_value is None:
+            continue
+        distinct_capacity = int(constraint.max_value) - int(constraint.min_value) + 1
+        if constraint.data_count > distinct_capacity:
+            return discard(
+                DiscardReason.CONSTRAINT_CONFLICT,
+                f"{constraint.target}: 서로 다른 값 {constraint.data_count}개를 "
+                f"{distinct_capacity}개 범위에서 만들 수 없음",
+            )
+
     return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.EXAMPLE_OUT_OF_RANGE,
-        "discard_detail": "입력 예시가 제약을 벗어남",
+        "is_statically_validated": True,
     }
-
-    # 형식 불일치 : 예시 출력이 출력 포맷과 다르다
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.MISMATCH_TYPE,
-        "discard_detail": "예시 출력이 출력 포맷과 다름",
-    }
-
-    # 제약 충돌 : 서로 다른 수 N개인데 N 최대값이 값 범위보다 크다
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.CONSTRAINT_CONFLICT,
-        "discard_detail": "서로 다른 수 N개인데 N 최대값이 값 범위보다 크다",
-    }
-
-    # 라벨 재판정 : 유저가 요청한 건 Lv5인데 생성된 건 Lv3
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.MISMATCH_LABEL,
-        "discard_detail": "유저가 요청한건 Lv5 인데 생성된 건 Lv3",
-    }
-
-    return {"is_statically_validated": True}
+	
 ```
 
 **check_duplicate : 중복 검사**
@@ -385,182 +476,336 @@ def check_duplicate(state: GraphState) -> dict:
 **generate_ref_code : 검증용 코드 생성**
 
 ```python
-GENERATE_REF_CODE_PROMPT = """
+GENERATE_REF_CODE_PROMPT = """당신은 알고리즘 문제 풀이자다.
+
+[문제]
+{problem}
+
+[규칙]
+- {language}로 푼다. 표준 입출력만 쓴다.
+- 외부 라이브러리를 쓰지 않는다.
+- 실행 제한 {time_limit_ms}ms / {memory_limit_kb}KB 안에 들어와야 한다.
+- 주석, 설명, 코드펜스 없이 소스 코드만 출력한다.
 """
+```
+```python
+async def generate_ref_code(state: GraphState) -> dict:
+    cfg = LLMConfig(model_name=..., prompt_version="ref_code/v1", temperature=0.2)
+    limit = next(l for l in state.execution_limits if l.language == REFERENCE_LANGUAGE)
 
+    # build prompt (category, category_select_reason은 넣지 않는다)
+    prompt = GENERATE_REF_CODE_PROMPT.format(
+        problem=render_problem(state, include_category=False),
+        language=REFERENCE_LANGUAGE.value,
+        time_limit_ms=limit.time_limit_ms,
+        memory_limit_kb=limit.memory_limit_kb,
+    )
 
-def generate_ref_code(state: GraphState) -> dict:
-    problem_title = state["problem_title"]
-    problem_description = state["problem_description"]
-    input_format = state["input_format"]
-    output_format = state["output_format"]
-    problem_examples = state["problem_examples"]
-    input_constraints = state["input_constraints"]
-    execution_limits = state["execution_limits"]
-
-    # build prompt
     # llm invoke
+    reference_code = strip_code_fence(await call_llm(prompt, cfg))
 
-    return {"reference_code": reference_code}
+    return {
+        "reference_code": reference_code,
+        "reference_language": REFERENCE_LANGUAGE,
+        "node_models": {"generate_ref_code": cfg},
+    }
 ```
 
 **semantic_validate : 의미 검증**
 
 ```python
-SEMANTIC_VALIDATE_PROMPT = """
+SEMANTIC_VALIDATE_PROMPT = """당신은 코딩 테스트 문제 검수자다.
+
+[문제]
+{problem}
+
+[검수 항목]
+1. 지문 모순 - 지문과 예시가 어긋나거나, 지문만으로 답이 하나로 정해지지 않는가
+2. 제약 모순 - 제약끼리 충돌하거나, 제약을 만족하는 입력이 존재하지 않는가
+
+[출력]
+{{"problem_contradiction": false, "constraint_contradiction": false, "detail": ""}}
 """
-
-
-def semantic_validate(state: GraphState) -> dict:
-    # 검증용 코드 답안
-    reference_code = state["reference_code"]
-
-    semantic_validation_attempt = state["semantic_validation_attempt"]
-    semantic_validation_max_attempt = state["semantic_validation_max_attempt"]
+```
+```python
+async def semantic_validate(state: GraphState) -> dict:
+    reference_code = state.reference_code
+    attempt = state.semantic_validation_attempt
 
     # 재시도 초과
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.MAX_ATTEMPT_EXCEEDED,
-        "discard_detail": "의미 검증 재시도 횟수를 초과했습니다.",
-    }
+    if attempt >= state.semantic_validation_max_attempt:
+        return discard(
+            DiscardReason.MAX_ATTEMPT_EXCEEDED,
+            "의미 검증 재시도 횟수를 초과했습니다.",
+        )
+
+    limit = next(l for l in state.execution_limits
+                 if l.language == state.reference_language)
 
     # judge0 를 이용해 입출력 확인
-    # 컴파일 에러, 런타임 에러, 타임아웃
-    return {
-        "semantic_validation_attempt": int(semantic_validation_attempt) + 1,
-    }
+    for idx, example in enumerate(state.problem_examples, start=1):
+        result = await judge0_run(
+            source=reference_code,
+            language=state.reference_language,
+            stdin=example.input,
+            time_limit_ms=limit.time_limit_ms,
+            memory_limit_kb=limit.memory_limit_kb,
+        )
+
+        # 컴파일 에러, 런타임 에러, 타임아웃 -> 검증용 코드를 다시 만든다
+        if result.status in (Status.COMPILE_ERROR, Status.RUNTIME_ERROR, Status.TIMEOUT):
+            return {"semantic_validation_attempt": attempt + 1}
+
+        # 예시 불일치 -> 덮어쓰지 않고 재시도, 초과하면 폐기된다
+        if normalize(result.stdout) != normalize(example.output):
+            return {"semantic_validation_attempt": attempt + 1}
+
+    # prompt build (검수 단계에서는 카테고리를 함께 보여준다)
+    cfg = LLMConfig(model_name=..., prompt_version="semantic_validate/v1", temperature=0.0)
+    prompt = SEMANTIC_VALIDATE_PROMPT.format(
+        problem=render_problem(state, include_category=True)
+    )
+
+    # llm invoke
+    verdict = parse_json(await call_llm(prompt, cfg))
 
     # 지문 모순
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.PROBLEM_CONTRADICTION,
-        "discard_detail": "문제 지문에 모순이 있습니다.",
-    }
+    if verdict["problem_contradiction"]:
+        return {
+            "node_models": {"semantic_validate": cfg},
+            **discard(
+                DiscardReason.PROBLEM_CONTRADICTION,
+                verdict.get("detail") or "문제 지문에 모순이 있습니다.",
+            ),
+        }
 
     # 제약 모순
-    return {
-        "is_discarded": True,
-        "discard_reason": DiscardReason.CONSTRAINT_CONTRADICTION,
-        "discard_detail": "문제 제약에 모순이 있습니다.",
-    }
+    if verdict["constraint_contradiction"]:
+        return {
+            "node_models": {"semantic_validate": cfg},
+            **discard(
+                DiscardReason.CONSTRAINT_CONTRADICTION,
+                verdict.get("detail") or "문제 제약에 모순이 있습니다.",
+            ),
+        }
 
-    return {"is_semantically_valid": True}
+    return {
+        "is_semantically_valid": True,
+        "node_models": {"semantic_validate": cfg},
+    }
 ```
 
 **generate_testcases : 테스트 케이스 생성**
 
 ```python
-GENERATE_TESTCASE_PROMPT = """
+GENERATE_TESTCASE_PROMPT = """당신은 코딩 테스트 히든 테스트케이스 설계자다.
+
+[문제]
+{problem}
+
+[규칙]
+- 입력만 {count}개 만든다. 출력은 만들지 않는다.
+- 제약을 반드시 지킨다. 입력 포맷을 그대로 따른다.
+- 최소값, 최대값, 경계, 중복, 정렬된 입력, 역순 입력을 반드시 포함한다.
+- 나머지는 무작위로 흩어지게 만든다.
+
+[출력]
+{{"inputs": ["...", "..."]}}
 """
-
-
-def generate_testcases(state: GraphState) -> dict:
-    reference_code = state["reference_code"]
-    problem_title = state["problem_title"]
-    problem_description = state["problem_description"]
-    input_format = state["input_format"]
-    output_format = state["output_format"]
-    problem_examples = state["problem_examples"]
-    input_constraints = state["input_constraints"]
-    execution_limits = state["execution_limits"]
+```
+```python
+async def generate_testcases(state: GraphState) -> dict:
+    cfg = LLMConfig(model_name=..., prompt_version="testcase/v1", temperature=0.8)
+    limit = next(l for l in state.execution_limits
+                 if l.language == state.reference_language)
 
     # build prompt
-    # llm invoke - 테스트 입력만 생성
+    prompt = GENERATE_TESTCASE_PROMPT.format(
+        problem=render_problem(state, include_category=True),
+        count=100,
+    )
 
-    # judge0로 reference_code에 각 input을 넣고 실행해 expected_output 채움
+    # llm invoke
+    inputs = parse_json(await call_llm(prompt, cfg))["inputs"]
 
-    return {"hidden_test_cases": hidden_test_cases}
+    # 기대 출력은 reference_code 실행으로 채운다
+    hidden_test_cases = []
+    for raw_input in inputs[:100]:
+        result = await judge0_run(
+            source=state.reference_code,
+            language=state.reference_language,
+            stdin=raw_input,
+            time_limit_ms=limit.time_limit_ms,
+            memory_limit_kb=limit.memory_limit_kb,
+        )
+        if result.status is not Status.OK:
+            continue  # 실행 실패한 입력은 버린다
+        hidden_test_cases.append(
+            TestCase(input=raw_input, expected_output=normalize(result.stdout))
+        )
+
+    return {
+        "hidden_test_cases": hidden_test_cases,
+        "node_models": {"generate_testcases": cfg},
+    }
 ```
 
 **generate_solution_code : 힌트 주석, 코드 생성**
 
 ```python
-GENERATE_SOLUTION_CODE_PROMPT = """
+GENERATE_SOLUTION_CODE_PROMPT = """당신은 코딩 테스트 해설자다.
+
+[문제]
+{problem}
+
+[규칙]
+- {language}로 정답 코드를 쓴다. 표준 입출력만 쓴다.
+- 코드에는 각 단계가 무엇을 하는지 주석을 단다.
+- 힌트 주석(hint_comment)은 코드를 보지 않고도 읽을 수 있는 풀이 순서 설명이다.
+  정답 코드를 그대로 옮기지 말고, 무엇을 어떤 순서로 하면 되는지만 쓴다.
+
+[출력]
+{{"hint_comment": "...", "solution_code": "..."}}
 """
+```
+```python
+async def generate_solution_code(state: GraphState) -> dict:
+    cfg = LLMConfig(model_name=..., prompt_version="solution_code/v1", temperature=0.2)
 
+    hint_comments = []
+    hint_solution_codes = []
 
-def generate_solution_code(state: GraphState) -> dict:
-    problem_title = state["problem_title"]
-    problem_description = state["problem_description"]
-    input_format = state["input_format"]
-    output_format = state["output_format"]
-    problem_examples = state["problem_examples"]
-    input_constraints = state["input_constraints"]
-    execution_limits = state["execution_limits"]
+    for language in Language:
+        # build prompt
+        prompt = GENERATE_SOLUTION_CODE_PROMPT.format(
+            problem=render_problem(state, include_category=True),
+            language=language.value,
+        )
 
-    # build prompt
-    # invoke llm
+        # invoke llm
+        data = parse_json(await call_llm(prompt, cfg))
+
+        hint_comments.append(
+            HintComment(language=language, content=data["hint_comment"])
+        )
+        hint_solution_codes.append(
+            HintSolutionCode(language=language, content=data["solution_code"])
+        )
 
     return {
-        "hint_comment": hint_comment,
+        "hint_comments": hint_comments,
         "hint_solution_codes": hint_solution_codes,
+        "node_models": {"generate_solution_code": cfg},
     }
 ```
 
 **generate_nl_solution : 자연어 풀이 핵심 키워드 생성**
 
 ```python
-GENERATE_NL_SOLUTION = """
+GENERATE_NL_SOLUTION_PROMPT = """당신은 코딩 테스트 채점 기준 설계자다.
+
+[문제]
+{problem}
+
+[규칙]
+- 이 문제를 말로 설명해 풀 때 반드시 나와야 하는 핵심 키워드를 5~10개 뽑는다.
+- 알고리즘 이름, 자료구조, 핵심 아이디어, 시간복잡도를 포함한다.
+- 문제 지문에 그대로 나오는 단어는 키워드가 아니다.
+
+[출력]
+{{"solution_keywords": ["...", "..."]}}
 """
-
-
-def generate_nl_solution(state: GraphState) -> dict:
-    problem_title = state["problem_title"]
-    problem_description = state["problem_description"]
-    input_format = state["input_format"]
-    output_format = state["output_format"]
-    problem_examples = state["problem_examples"]
-    input_constraints = state["input_constraints"]
-    execution_limits = state["execution_limits"]
+```
+```python
+async def generate_nl_solution(state: GraphState) -> dict:
+    cfg = LLMConfig(model_name=..., prompt_version="nl_solution/v1", temperature=0.3)
 
     # build prompt
-    # llm invoke
+    prompt = GENERATE_NL_SOLUTION_PROMPT.format(
+        problem=render_problem(state, include_category=True)
+    )
 
-    return {"solution_keywords": solution_keywords}
+    # llm invoke
+    solution_keywords = parse_json(await call_llm(prompt, cfg))["solution_keywords"]
+
+    return {
+        "solution_keywords": solution_keywords,
+        "node_models": {"generate_nl_solution": cfg},
+    }
 ```
 
 ### 4-5. 자연어 풀이 채점
 
-채점은 그래프를 거치지 않고 단일 엔드포인트에서 처리합니다. 생성과 달리 검증할 산출물이 없고 LLM 호출 한 번으로 끝나기 때문에 멀티스텝 구조가 필요하지 않습니다.
-
 ```python
 class RequestBody(BaseModel):
-    problem_title: Optional[str] = None
-    problem_content: Optional[str] = None
-    problem_examples: list[Example] = Field(default_factory=list)
-    input_constraints: list[InputConstraint] = Field(default_factory=list)
-    execution_limits: list[ExecutionLimit] = Field(default_factory=list)
-    solution_keywords: list[str] = Field(default_factory=list)
-    natural_solution: str
-
-
+    category: Optional[str] = None
+    categorySelectReason: Optional[str] = None
+    problemTitle: Optional[str] = None
+    problemContent: Optional[str] = None
+    inputFormat: Optional[str] = None
+    outputFormat: Optional[str] = None
+    problemExamples: list[Example] = Field(default_factory=list)
+    inputConstraints: list[InputConstraint] = Field(default_factory=list)
+    executionLimits: list[ExecutionLimit] = Field(default_factory=list)
+    solutionKeywords: list[str] = Field(default_factory=list)
+    naturalSolution: str
+```
+```python
 class ResponseBody(BaseModel):
-    success: bool
-    message: str
+    success: bool = True
+    message: str = "자연어 풀이 채점이 완료되었습니다."
     score: int
-    llm_feedback: str
+    llmFeedback: str
 ```
 
 ```python
-EVALUATE_NL_SOLUTION = """
+EVALUATE_NL_SOLUTION_PROMPT = """당신은 코딩 테스트 자연어 풀이 채점자다.
+
+[문제]
+{problem}
+
+[정답 카테고리]
+{category} ({category_select_reason})
+
+[핵심 키워드]
+{solution_keywords}
+
+[유저 풀이]
+{natural_solution}
+
+[채점 기준]
+- 접근 방식이 맞는가 (60점)
+- 핵심 키워드가 얼마나 포함되었는가 (30점)
+- 설명이 실행 가능한 순서로 이어지는가 (10점)
+- 단어만 나열하고 근거가 없으면 키워드 점수를 주지 않는다.
+- 0~100 사이 정수로 채점한다.
+
+[출력]
+{{"score": 100, "feedback": "두 문장 이내"}}
 """
-
-
+```
+```python
 @app.post("/api/llm/evaluation")
 async def evaluate_nl_solution(request: RequestBody) -> ResponseBody:
-    problem_title = request.problem_title
-    problem_description = request.problem_content
-    problem_examples = request.problem_examples
-    input_constraints = request.input_constraints
-    execution_limits = request.execution_limits
-    solution_keywords = request.solution_keywords
-    natural_solution = request.natural_solution
+    cfg = LLMConfig(model_name=..., prompt_version="evaluate/v1", temperature=0.0)
 
     # build prompt
-    # invoke llm
+    prompt = EVALUATE_NL_SOLUTION_PROMPT.format(
+        problem=render_problem_from_request(request),
+        category=request.category,
+        category_select_reason=request.categorySelectReason,
+        solution_keywords=", ".join(request.solutionKeywords),
+        natural_solution=request.naturalSolution,
+    )
 
-    return response
+    # invoke llm
+    data = parse_json(await call_llm(prompt, cfg))
+
+    return ResponseBody(
+        score=int(data["score"]),
+        llmFeedback=data["feedback"],
+    )
+	
 ```
 
 ---
