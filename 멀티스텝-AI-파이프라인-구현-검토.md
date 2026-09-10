@@ -186,7 +186,7 @@ class Example(BaseModel):
     """problem_examples. 문제당 최대 3개 (display_order 1~3)"""
     input: str
     output: str
-    explanation: Optional[str] = None 
+    discription: Optional[str] = None 
 
 
 class InputConstraint(BaseModel):
@@ -326,11 +326,11 @@ GENERATE_PROBLEM_PROMPT = """당신은 코딩 테스트 문제 출제자다.
 - category_select_reason에는 이 카테고리로 판단한 근거를 한 문장으로 적는다.
 
 [출력]
-아래 JSON만 출력한다. 설명, 코드펜스 금지.
+아래 JSON만 출력한다.
 {{"difficulty": "LV3", "category": "...", "category_select_reason": "...",
   "problem_title": "...", "problem_description": "...",
   "input_format": "...", "output_format": "...",
-  "problem_examples": [{{"input": "...", "output": "...", "explanation": "..."}}],
+  "problem_examples": [{{"input": "...", "output": "...", "description": "..."}}],
   "input_constraints": [{{"target": "N", "scope": "input", "data_type": "int",
     "min_value": "1", "max_value": "100000", "data_count": 1,
     "special_conditions": ["서로 다른 수"]}}],
