@@ -320,6 +320,7 @@ DB에 조건에 맞는 미출제 문제가 없을 때 SpringBoot가 호출합니
  
 <details>
 <summary>200 응답 예시</summary>
+
 ```json
 {
   "success": true,
@@ -435,6 +436,7 @@ DB에 조건에 맞는 미출제 문제가 없을 때 SpringBoot가 호출합니
 ```
  
 </details>
+
 ### 에러 응답
  
 | HTTP | errorCode |
