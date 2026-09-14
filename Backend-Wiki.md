@@ -25,7 +25,7 @@
 | 1단계 | [1단계- 테이블 명세서 및 ERD 설계](https://www.erdcloud.com/d/DHCame2QfSQEJo8YZ) | O |
 | 2단계 | [2단계- API 설계](https://docs.google.com/spreadsheets/d/10mKy6Q6Cn4fMzw23rG-GJiqkw4P3lnJofJFvD2adid4/edit?gid=90674433#gid=90674433) | O|
 | 3단계 | [3단계- 기술 검토 및 스택 선정]()| △ (진행률  70%)|
-| 4단계 | [4단계- 프로젝트 도메인 테크스펙 작성]() | X |
+| 4단계 | [4단계- 프로젝트 도메인 테크스펙 작성]() | △ (진행률 10%) |
 | 5단계 | [5단계- 인증/인가 설계]() | X |
 | 6단계 | [6단계- 비동기 아키텍처 흐름 테크 스펙 작성]() | X |
 
