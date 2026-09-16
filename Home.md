@@ -1,12 +1,11 @@
 
 
 <div align="center">
-    <<img alt="Image" src="https://github.com/user-attachments/assets/4712547a-24d0-4f1c-8a14-a62008344889" />
+    <img alt="Image" src="https://github.com/user-attachments/assets/4712547a-24d0-4f1c-8a14-a62008344889" />
 </div>
 <br>
 <br>
 <br>
-
 
 # COSMOS - 누구나 자신만의 문제로 성장하는 알고리즘 학습 플랫폼
 
