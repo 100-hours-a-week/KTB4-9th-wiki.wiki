@@ -72,11 +72,15 @@ flowchart TD
 
 ## 3. 서비스별 CI (지속적 통합) 파이프라인 명세
 
-모든 CI는 GitHub Actions 공용 러너에서 동작하며, PR 생성 시점 및 머지 시점에 자동 트리거된다.
+각 레포지토리의 환경 특성(모노레포 vs 독립 레포)에 맞춰 불필요한 빌드를 방지하도록 트리거를 분리 구성함.
 
-### 3.1 Spring Boot (메인 백엔드)
+---
 
-- **트리거**: `backend/**` 경로 변경 시
+### [레포지토리 1] 메인 웹 서비스 (Spring Boot + React 모노레포)
+
+#### 3.1 Spring Boot (메인 백엔드)
+- **트리거**: `backend/**` 디렉토리 내 파일 변경 시 (Push / PR)
+  * 프론트엔드(`frontend/`) 코드만 수정된 경우 백엔드 CI는 자동으로 스킵됨.
 - **단계별 파이프라인**:
     1. `actions/checkout@v4`: 소스코드 체크아웃
     2. `actions/setup-java@v4`: JDK 25 (Temurin) 설정
@@ -84,24 +88,38 @@ flowchart TD
     4. `Unit & Slice Test`: `./gradlew test` 실행
     5. `Docker Buildx`: ARM64 타깃 멀티플랫폼 빌드 캐시 검증
 
-### 3.2 FastAPI (AI 서비스) & Judge API
-
-- **트리거**: `ai/**`, `judge-api/**` 경로 변경 시
-- **단계별 파이프라인**:
-    1. `actions/setup-python@v5`: Python 3.11 설정
-    2. `Poetry / Pip Cache`: 가상환경 의존성 캐싱
-    3. `Lint & Formatting`: `flake8` 또는 `ruff` 정적 코드 분석
-    4. `Automated Test`: `pytest` 단위 테스트 검증
-
-### 3.3 React (프론트엔드)
-
-- **트리거**: `frontend/**` 경로 변경 시
+#### 3.2 React (프론트엔드)
+- **트리거**: `frontend/**` 디렉토리 내 파일 변경 시 (Push / PR)
+  * 백엔드(`backend/`) 코드만 수정된 경우 프론트엔드 CI는 자동으로 스킵됨.
 - **단계별 파이프라인**:
     1. `actions/setup-node@v4`: Node.js 20.x 설정
     2. `npm / yarn Cache`: 의존성 모듈 캐싱
     3. `Code Quality`: ESLint 및 Prettier 포맷팅 검증
     4. `Production Build`: `npm run build` 번들링 무결성 검증
 
+---
+
+### [레포지토리 2] AI 서비스 (FastAPI 레포)
+
+#### 3.3 FastAPI
+- **트리거**: 레포지토리 내 `dev`, `main` 브랜치 Push 또는 PR 생성 시 (전체 트리거)
+- **단계별 파이프라인**:
+    1. `actions/setup-python@v5`: Python 3.11 설정
+    2. `Poetry / Pip Cache`: 가상환경 의존성 캐싱
+    3. `Lint & Formatting`: `flake8` 또는 `ruff` 정적 코드 분석
+    4. `Automated Test`: `pytest` 단위 테스트 검증
+
+---
+
+### [레포지토리 3] 채점 엔진 (Judge0 포크 레포)
+
+#### 3.4 Judge API & Worker
+- **트리거**: 레포지토리 내 `dev`, `main` 브랜치 Push 또는 PR 생성 시 (전체 트리거)
+- **단계별 파이프라인**:
+    1. API 및 Worker 소스코드 체크아웃
+    2. 언어별 런타임 및 의존성 캐싱
+    3. 샌드박스 실행 모듈 무결성 검증
+    4. Docker 컨테이너 이미지 빌드 검증
 ---
 
 ## 4. 환경별 CD (지속적 배포) 파이프라인 명세
