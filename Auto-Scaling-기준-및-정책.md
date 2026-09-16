@@ -53,6 +53,7 @@ Maximum   : 5
 | 198 | 5 | 39.6 |
 
 ### 3.2 스케일링 트리거
+https://docs.aws.amazon.com/ko_kr/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html
 
 ```
 주 정책
