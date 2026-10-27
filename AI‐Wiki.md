@@ -1,7 +1,7 @@
 # 1. AI 모델 설계 페이지
 
 | 단계 | 링크 | 
-|------|------|-----------| -------------|
+|------|------|
 | 1단계 | [1단계- API 명세서 작성](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/%EB%AA%A8%EB%8D%B8-API-%EC%84%A4%EA%B3%84) | 
 | 2단계 | [2단계- 모델 추론 성능 최적화](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/%EB%AA%A8%EB%8D%B8-%EC%B6%94%EB%A1%A0-%EC%84%B1%EB%8A%A5-%EC%B5%9C%EC%A0%81%ED%99%94) | 
 | 3단계 | [3단계- 서비스 아키텍처 모듈화](https://github.com/100-hours-a-week/KTB4-9th-wiki/wiki/%EC%84%9C%EB%B9%84%EC%8A%A4-%EC%95%84%ED%82%A4%ED%85%8D%EC%B2%98-%EB%AA%A8%EB%93%88%ED%99%94) | 
